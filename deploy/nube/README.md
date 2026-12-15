@@ -8,30 +8,19 @@ proveedor concreto. La sesión se hace en AWS EKS (us-east-1).
 |---|---|
 | `namespace.yaml` | Namespace `filtros` |
 | `configmap.yaml` | `OMP_NUM_THREADS=2`, `FILTROS`, `CONCURRENCIA=8` |
-| `trabajador-deployment.yaml` | 3 réplicas del trabajador, sondas, recursos, sin root |
+| `trabajador-deployment.yaml` | HPA de 3 a 9 trabajadores, sondas, recursos, sin root |
 | `trabajador-service.yaml` | Service ClusterIP `trabajador:8000` |
 | `datos-pvc.yaml` | PVC RWO de 1 GiB con `entrada/` y `salida/` |
-| `despachador-job.yaml` | Job que corre el lote contra `http://trabajador:8000` y termina |
-| `kustomization.yaml` | Lista lo anterior y sustituye las imágenes |
+| `medicion/despachador-job.yaml` | Job que corre el lote contra `http://trabajador:8000` y termina |
+| `kustomization.yaml` | Base permanente sin el Job |
 
-## Cómo aplicar
+## Despliegue
 
-Desde la raíz, `kubectl kustomize deploy/nube` muestra la base con las
-imágenes de desarrollo. Se aplica con Kustomize. La [guía de la
-sesión](DESPLIEGUE.md) explica cómo usar las imágenes de ECR y medir.
-
-En EKS, `scripts/cluster.sh up` crea el namespace e instala EBS CSI. La
-clase predeterminada gp3 espera al primer consumidor para elegir la zona
-del disco. Por eso es normal ver el PVC en `Pending` antes del Job. Al borrar
-el PVC se elimina el disco.
-
-El flujo aplica primero el servicio y espera el rollout. Luego crea el Job
-con el parche [lote.yaml](scripts/lote.yaml). Un contenedor de inicio ejecuta
-el mismo generador de Compose y reutiliza la entrada si está completa.
-Omite el cambio de dueño porque Kubernetes ya asignó el grupo del volumen.
-Si se aplica la base sin el parche, hay que poblar `/datos/entrada` antes.
-Para repetir se borra el Job anterior (su plantilla es inmutable) y se
-conserva el PVC. El Job terminado se elimina al cabo de una hora.
+La [guía](DESPLIEGUE.md) describe la sesión GitOps. Argo sigue la base
+`deploy/nube`. El flujo manual usa `deploy/nube/medicion` con el parche
+[lote.yaml](medicion/lote.yaml). El inicializador reutiliza el lote y
+omite chown porque fsGroup da acceso al volumen. El PVC espera al primer
+Job para elegir la zona. El Job expira en una hora y el PVC permanece.
 
 ## Justificación de `requests` y `limits`
 

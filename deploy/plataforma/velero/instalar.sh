@@ -3,6 +3,9 @@ set -euo pipefail
 cd "$(dirname "$0")"
 args=(velero velero --repo https://vmware-tanzu.github.io/helm-charts --version 12.2.6
       -n velero -f values.yaml)
+if [[ -n ${CHART_DIR:-} ]]; then
+  args=(velero "$CHART_DIR/velero-12.2.6.tgz" --version 12.2.6 -n velero -f values.yaml)
+fi
 if [[ ${1:-} == template ]]; then
   exec helm template "${args[@]}" --include-crds
 fi

@@ -9,10 +9,6 @@ spec:
     repoURL: https://github.com/Slylem0/infra-filtros-mejorado
     targetRevision: main
     path: deploy/plataforma/argocd/apps
-    helm:
-      parameters:
-        - {name: registro, value: "${REGISTRO}", forceString: true}
-        - {name: sha, value: "${IMAGEN_SHA}", forceString: true}
   destination:
     server: https://kubernetes.default.svc
     namespace: argocd

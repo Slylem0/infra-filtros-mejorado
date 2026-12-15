@@ -77,17 +77,17 @@ compila con avisos como errores y prueba el motor con 1 y 8 hilos.
 [Calidad](../.github/workflows/calidad.yml) registra la compilación de C++
 y ejecuta SonarQube. Omite los PR de forks que no reciben el secreto.
 
-[Desplegar](../.github/workflows/desplegar.yml) corre al actualizar main o
-manualmente en esa rama. Repite las pruebas antes de pedir credenciales.
-Con OIDC, AWS comprueba el repositorio y la rama y entrega credenciales
-temporales. Así no hay que guardar ni rotar llaves permanentes en GitHub.
-Solo el job de despliegue puede solicitar el token.
+[Desplegar](../.github/workflows/desplegar.yml) prueba el motor y publica
+en ECR las tres imágenes por SHA usando OIDC. Promueve la imagen del
+trabajador mediante un commit en main con `[skip ci]`. Argo CD sigue Git
+y reconcilia el servicio una vez instaladas las CRD de Prometheus. El HPA
+controla de 3 a 9 réplicas. [Medir lote](../.github/workflows/medir.yml)
+se dispara manualmente en main, comprueba la versión y espera el rollout
+antes de crear el Job. La [guía de plataforma](plataforma/README.md)
+explica la preparación y el apagado.
 
-El flujo publica en ECR las imágenes que faltan para el SHA. Si el clúster
-está apagado deja un aviso. Si existe, Kustomize fija las imágenes y las
-réplicas. El flujo espera el rollout antes de crear el Job para que el lote
-no se reparta entre dos versiones. La [guía de la sesión](../deploy/nube/DESPLIEGUE.md)
-detalla cómo repetir la medición y borrar los recursos ese mismo día.
+Las cifras y evidencias siguientes corresponden al despliegue original
+con réplicas fijas, anterior a GitOps.
 
 ## Throughput
 

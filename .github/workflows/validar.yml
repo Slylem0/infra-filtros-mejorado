@@ -13,16 +13,20 @@ jobs:
       - name: Comprobar scripts y renderizar recursos
         shell: bash
         run: |
-          find deploy/plataforma -name '*.sh' -print0 | xargs -0 shellcheck
+          find deploy/plataforma deploy/nube/scripts -name '*.sh' -print0 | xargs -0 shellcheck -x
           mkdir -p "$RUNNER_TEMP/manifiestos"
           salida="$RUNNER_TEMP/manifiestos"
-          kubectl kustomize deploy/nube > "$salida/nube.yaml"
+          cp -r deploy/nube "$RUNNER_TEMP/nube"
+          base="$RUNNER_TEMP/nube"
+          registro=123456789012.dkr.ecr.us-east-1.amazonaws.com
+          "$base/scripts/imagenes.sh" promover "$registro" "$GITHUB_SHA"
+          kubectl kustomize "$base" > "$salida/nube.yaml"
+          "$base/scripts/imagenes.sh" medir "$registro/trabajador:$GITHUB_SHA" 3 > "$salida/job.yaml"
+          grep -F "image: $registro/despachador:$GITHUB_SHA" "$salida/job.yaml"
+          grep -F "image: $registro/despachador:lote-$GITHUB_SHA" "$salida/job.yaml"
+          cp deploy/plataforma/observabilidad/recursos/*.yaml "$salida/"
           for modulo in velero argocd observabilidad; do
             ruta="deploy/plataforma/$modulo"
-            if [[ "$modulo" == observabilidad && ! -d "$ruta" ]]; then
-              echo "::warning::Falta integrar $ruta"
-              continue
-            fi
             bash "$ruta/instalar.sh" template > "$salida/$modulo.yaml"
             test -s "$salida/$modulo.yaml"
           done
@@ -33,10 +37,14 @@ jobs:
           cd "$RUNNER_TEMP/manifiestos"
           python3 -m venv "$RUNNER_TEMP/validador"
           export PATH="$RUNNER_TEMP/validador/bin:$PATH"
-          python3 -m pip install PyYAML==6.0.2
+          python3 -m pip install PyYAML==6.0.2 -r "$GITHUB_WORKSPACE/trabajador/requirements.txt"
+          python3 -B -m unittest discover -s "$GITHUB_WORKSPACE/trabajador" -v
+          PYTHONPATH="$GITHUB_WORKSPACE" python3 -B "$GITHUB_WORKSPACE/deploy/plataforma/validar.py"
           curl -fsSL https://github.com/yannh/kubeconform/releases/download/v0.7.0/kubeconform-linux-amd64.tar.gz | tar xz kubeconform
           python3 - <<'PY'
           import glob, json, yaml
+          # Las CRD de Prometheus incluyen el escalar YAML "=" en sus enumeraciones.
+          yaml.SafeLoader.add_constructor("tag:yaml.org,2002:value", yaml.SafeLoader.construct_scalar)
           for path in glob.glob("*.yaml"):
               for obj in yaml.safe_load_all(open(path)):
                   if not obj or obj["kind"] != "CustomResourceDefinition":
@@ -65,6 +73,8 @@ jobs:
           export PATH="$RUNNER_TEMP:$PATH" KUBECONFIG="$RUNNER_TEMP/kubeconfig"
           kind create cluster --image kindest/node:v1.32.2 --wait 2m
           trap 'kind delete cluster' EXIT
+          # kind no etiqueta zonas: sin esto el reparto por zona deja el pod en Pending.
+          kubectl label node --all topology.kubernetes.io/zone=kind-a
           docker build -f trabajador/Dockerfile -t "trabajador:$GITHUB_SHA" .
           kind load docker-image "trabajador:$GITHUB_SHA"
           cd deploy/nube
@@ -82,7 +92,11 @@ jobs:
                   path: /spec/template/spec/containers/0/resources/requests/cpu
                   value: 100m
           YAML
-          kubectl apply -k .
-          kubectl -n filtros rollout status deploy/trabajador --timeout=3m
+          kubectl kustomize . | awk '/^---/{omitir=0} /^apiVersion: (monitoring.coreos.com|autoscaling)/{omitir=1} !omitir' | kubectl apply -f -
+          kubectl -n filtros rollout status deploy/trabajador --timeout=3m || {
+            kubectl -n filtros get pods -o wide
+            kubectl -n filtros describe pods
+            exit 1
+          }
           kubectl -n filtros port-forward svc/trabajador 18000:8000 &
           curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:18000/healthz

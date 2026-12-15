@@ -17,7 +17,7 @@ managedNodeGroups:
   - name: calculo
     instanceType: t3a.xlarge
     availabilityZones: [us-east-1a, us-east-1b, us-east-1c]
-    desiredCapacity: 3
+    desiredCapacity: 6
     minSize: 3
     maxSize: 9
     volumeType: gp3
