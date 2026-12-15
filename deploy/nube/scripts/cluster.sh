@@ -62,7 +62,11 @@ up)
     aws eks update-kubeconfig "${args[@]}"
     aws eks wait addon-active --cluster-name "$EKS_CLUSTER" --addon-name aws-ebs-csi-driver
     kubectl -n kube-system rollout status deployment/ebs-csi-controller --timeout=300s
-    kubectl apply -f ../namespace.yaml
+    for addon in eks-pod-identity-agent metrics-server vpc-cni; do
+        aws eks wait addon-active --cluster-name "$EKS_CLUSTER" --addon-name "$addon"
+    done
+    kubectl -n kube-system rollout status daemonset/eks-pod-identity-agent --timeout=300s
+    kubectl -n kube-system rollout status deployment/metrics-server --timeout=300s
     kubectl apply -f - <<YAML
 apiVersion: storage.k8s.io/v1
 kind: StorageClass
@@ -79,7 +83,7 @@ volumeBindingMode: WaitForFirstConsumer
 reclaimPolicy: Delete
 YAML
     kubectl get nodes
-    echo "Ejecute ./oidc.sh para dar acceso al flujo."
+
     ;;
 status)
     jq 'if . then {name,status,version} else "Clúster ausente" end' <<<"$estado"
@@ -97,13 +101,16 @@ down)
             --query "StackResourceSummaries[?ResourceType=='AWS::EC2::VPC'].PhysicalResourceId" --output text)
         [[ $propia == "$vpc" ]] || { echo "VPC ajena a $pila" >&2; exit 1; }
         registrar_raices
-        aws eks update-kubeconfig "${args[@]}"
-        if ! kubectl delete namespace filtros --ignore-not-found --timeout=300s; then
-            echo "No se pudo limpiar el namespace. Se verificará EBS tras borrar la infraestructura." >&2
-        fi
+        # Eliminar la infraestructura sin competir con selfHeal de Argo.
         balanceadores
         eksctl delete cluster "${args[@]}" --wait --disable-nodegroup-eviction
         aws eks wait cluster-deleted "${args[@]}"
+        modernos=$(aws elbv2 describe-load-balancers --query "LoadBalancers[?VpcId=='$vpc'].LoadBalancerArn" --output json)
+        clasicos=$(aws elb describe-load-balancers --query "LoadBalancerDescriptions[?VPCId=='$vpc'].LoadBalancerName" --output json)
+        nat=$(aws ec2 describe-nat-gateways --filter "Name=vpc-id,Values=$vpc" \
+            --query "NatGateways[?State!='deleted' && State!='failed'].NatGatewayId" --output json)
+        echo "ELB $modernos $clasicos · NAT $nat"
+        [[ $modernos == '[]' && $clasicos == '[]' && $nat == '[]' ]] || exit 1
         redes=$(aws ec2 describe-vpcs --filters "Name=vpc-id,Values=$vpc" --query 'length(Vpcs)' --output json)
         [[ $redes == 0 ]] || { echo "Queda la VPC $vpc. Revise nodos y balanceadores." >&2; exit 1; }
     fi

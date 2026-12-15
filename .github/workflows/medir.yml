@@ -35,7 +35,11 @@ jobs:
           estado=$(k get deploy trabajador -o json)
           replicas=$(jq -er --arg i "$imagen" 'select(.spec.template.spec.containers[0].image==$i and .status.availableReplicas>=3) | .status.availableReplicas' <<<"$estado")
           cd medicion
-          kustomize edit set image "despachador=$registro/despachador:$sha" "lote=$registro/despachador:lote-$sha"
+          cat >> kustomization.yaml <<YAML
+          images:
+            - {name: despachador, newName: "$registro/despachador", newTag: "$sha"}
+            - {name: lote, newName: "$registro/despachador", newTag: "lote-$sha"}
+          YAML
           k delete job despachador --ignore-not-found --wait=true
           kubectl kustomize . | kubectl set env --local -f - --containers=despachador \
             ENTORNO=eks TRABAJADORES="$replicas" -o yaml | k create -f -

@@ -14,7 +14,14 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: {{ $nombre }}
+  {{- if eq $nombre "filtros" }}
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      name: trabajador
+      jsonPointers: [/spec/replicas]
+  {{- end }}
   syncPolicy:
     automated: {prune: true, selfHeal: true}
-    syncOptions: [CreateNamespace=true, ServerSideApply=true]
+    syncOptions: [CreateNamespace=true, ServerSideApply=true, RespectIgnoreDifferences=true]
 {{ end }}

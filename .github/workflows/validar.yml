@@ -35,6 +35,8 @@ jobs:
           curl -fsSL https://github.com/yannh/kubeconform/releases/download/v0.7.0/kubeconform-linux-amd64.tar.gz | tar xz kubeconform
           python3 - <<'PY'
           import glob, json, yaml
+          # Las CRD de Prometheus incluyen el escalar YAML "=" en sus enumeraciones.
+          yaml.SafeLoader.add_constructor("tag:yaml.org,2002:value", yaml.SafeLoader.construct_scalar)
           for path in glob.glob("*.yaml"):
               for obj in yaml.safe_load_all(open(path)):
                   if not obj or obj["kind"] != "CustomResourceDefinition":
