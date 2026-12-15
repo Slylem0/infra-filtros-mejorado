@@ -17,9 +17,10 @@ concurrency:
 jobs:
   sonar:
     runs-on: ubuntu-latest
-    # Un PR desde un fork no recibe secretos: el análisis se salta en vez de
-    # fallar por un token vacío.
-    if: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
+    # Se salta en vez de fallar por un token vacío: un PR desde un fork no
+    # recibe secretos, y el análisis solo corre si la variable SONAR_ACTIVO
+    # vale 'true' (se activa al configurar SONAR_TOKEN en el repo).
+    if: ${{ vars.SONAR_ACTIVO == 'true' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) }}
     env:
       BUILD_WRAPPER_OUT_DIR: build-wrapper
     steps:
