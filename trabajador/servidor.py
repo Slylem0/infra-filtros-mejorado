@@ -2,12 +2,14 @@
 
 Recibe la imagen en crudo (PPM o PGM binario) en el cuerpo de la petición,
 la escribe en un archivo temporal, invoca al motor con la cadena de filtros y
-devuelve el resultado en crudo. Solo usa la biblioteca estándar.
+devuelve el resultado en crudo.
 
     POST /procesar?filtros=gris,gaussiano,sobel,otsu
+    GET  /metrics   métricas de procesamiento para Prometheus
     GET  /healthz   el proceso está vivo
     GET  /readyz    el binario del motor existe y responde
 """
+import json
 import os
 import signal
 import subprocess
@@ -16,6 +18,10 @@ import time
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
+from uuid import uuid4
+
+from prometheus_client import (CONTENT_TYPE_LATEST, CollectorRegistry, Counter,
+                               Gauge, Histogram, generate_latest)
 
 PUERTO = int(os.environ.get("PUERTO", "8000"))
 MOTOR = os.environ.get("MOTOR_BIN", "/app/motor")
@@ -47,12 +53,70 @@ def motor_responde():
     return r.returncode == 2 and b"uso:" in r.stderr
 
 
+class Metricas:
+    """Una instancia por servidor. Solo mide POST /procesar."""
+    def __init__(self):
+        self.registro = CollectorRegistry()
+        self.solicitudes = Counter("trabajador_solicitudes", "Solicitudes terminadas",
+                                    registry=self.registro)
+        self.errores = Counter("trabajador_errores", "Solicitudes fallidas",
+                               ["clase"], registry=self.registro)
+        for clase in ("4xx", "5xx"):
+            self.errores.labels(clase)
+        self.imagenes = Counter("trabajador_imagenes", "Imágenes entregadas",
+                                registry=self.registro)
+        self.activas = Gauge("trabajador_en_vuelo", "Solicitudes en curso",
+                             registry=self.registro)
+        self.latencia = Histogram("trabajador_latencia_seconds", "Duración HTTP",
+                                  buckets=(.01, .05, .1, .25, .5, 1, 2, 5, 10, 30, 60, 120),
+                                  registry=self.registro)
+
+
+class Servidor(ThreadingHTTPServer):
+    # Al cerrar, esperar a que terminen los motores y acotar la espera de HTTP ocioso.
+    daemon_threads = False
+
+    def __init__(self, direccion):
+        self.metricas = Metricas()
+        super().__init__(direccion, Manejador)
+
+
 class Manejador(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "trabajador"
 
+    timeout = 15
+
     def log_message(self, formato, *args):
-        print("%s %s" % (self.address_string(), formato % args), flush=True)
+        # Se registra una sola línea al finalizar, sin la consulta del cliente.
+        pass
+
+    def send_response(self, code, message=None):
+        self.codigo = code
+        super().send_response(code, message)
+        self.send_header("X-Request-ID", self.id_solicitud)
+
+    def handle_one_request(self):
+        self.id_solicitud = uuid4().hex
+        self.codigo = None
+        self.inicio = time.perf_counter()
+        self.path = ""
+        try:
+            super().handle_one_request()
+        finally:
+            if self.codigo is not None:
+                print(json.dumps({
+                    "nivel": "error" if self.codigo >= 500 else "aviso" if self.codigo >= 400 else "info",
+                    "ruta": self.path.partition("?")[0],
+                    "duracion_ms": round((time.perf_counter() - self.inicio) * 1000, 3),
+                    "id_solicitud": self.id_solicitud,
+                    "estado": self.codigo,
+                }), flush=True)
+
+    def parse_request(self):
+        # Excluir la espera entre solicitudes de una conexión persistente.
+        self.inicio = time.perf_counter()
+        return super().parse_request()
 
     def responder(self, codigo, cuerpo=b"", tipo="text/plain; charset=utf-8", extra=()):
         self.send_response(codigo)
@@ -74,7 +138,10 @@ class Manejador(BaseHTTPRequestHandler):
 
     def do_GET(self):
         ruta = urlsplit(self.path).path
-        if ruta == "/healthz":
+        if ruta == "/metrics":
+            self.responder(HTTPStatus.OK, generate_latest(self.server.metricas.registro),
+                           CONTENT_TYPE_LATEST)
+        elif ruta == "/healthz":
             self.responder(HTTPStatus.OK, b"ok\n")
         elif ruta == "/readyz":
             if motor_responde():
@@ -91,7 +158,26 @@ class Manejador(BaseHTTPRequestHandler):
         if partes.path != "/procesar":
             return self.error(HTTPStatus.NOT_FOUND, "no existe la ruta pedida", cerrar=True)
 
-        consulta = parse_qs(partes.query)
+        m = self.server.metricas
+        with m.activas.track_inprogress():
+            try:
+                self.procesar(partes.query)
+            except OSError:
+                if self.codigo is None:
+                    self.error(HTTPStatus.INTERNAL_SERVER_ERROR, "fallo de entrada o salida", cerrar=True)
+                else:
+                    self.close_connection = True
+                    self.codigo = 500
+            finally:
+                m.latencia.observe(time.perf_counter() - self.inicio)
+                m.solicitudes.inc()
+                if self.codigo == 200:
+                    m.imagenes.inc()
+                else:
+                    m.errores.labels("4xx" if self.codigo and self.codigo < 500 else "5xx").inc()
+
+    def procesar(self, query):
+        consulta = parse_qs(query)
         crudo = ",".join(consulta.get("filtros", []))
         filtros = [f for f in crudo.split(",") if f]
         if not filtros:
@@ -165,9 +251,8 @@ def terminar(*_):
 
 def main():
     signal.signal(signal.SIGTERM, terminar)
-    servidor = ThreadingHTTPServer(("0.0.0.0", PUERTO), Manejador)
-    servidor.daemon_threads = True
-    print("trabajador escuchando en el puerto %d, motor %s" % (PUERTO, MOTOR), flush=True)
+    servidor = Servidor(("0.0.0.0", PUERTO))
+    print(json.dumps({"nivel": "info", "evento": "inicio", "puerto": PUERTO}), flush=True)
     try:
         servidor.serve_forever()
     except KeyboardInterrupt:

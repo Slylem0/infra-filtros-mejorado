@@ -1,7 +1,7 @@
 # Trabajador
 
-Capa HTTP delgada sobre el binario del motor, escrita en Python con solo la
-biblioteca estándar. Recibe la imagen en crudo (`application/octet-stream`,
+Capa HTTP delgada sobre el binario del motor, escrita en Python con la
+biblioteca estándar y prometheus-client. Recibe la imagen en crudo (`application/octet-stream`,
 sin base64), invoca al motor y devuelve el resultado en crudo. Escucha en el
 puerto **8000**.
 
@@ -10,6 +10,7 @@ puerto **8000**.
 | Método y ruta | Respuesta |
 |---|---|
 | `POST /procesar?filtros=<cadena>` | `200` con el cuerpo de la imagen resultante y las cabeceras `X-Tiempo-Ms` y `X-Hilos` |
+| `GET /metrics` | Métricas de Prometheus del procesamiento |
 | `GET /healthz` | `200` si el proceso está vivo (liveness) |
 | `GET /readyz` | `200` si el binario del motor existe y arranca; `503` si no (readiness) |
 
@@ -72,12 +73,12 @@ El contexto de construcción es la raíz del repositorio, como espera el
 workflow de despliegue:
 
 ```console
-$ docker build -f trabajador/Dockerfile -t trabajador:dev .
-$ docker run --rm -p 8000:8000 -e OMP_NUM_THREADS=2 trabajador:dev
+$ docker build -f trabajador/Dockerfile -t trabajador:1.0.0 .
+$ docker run --rm -p 8000:8000 -e OMP_NUM_THREADS=2 trabajador:1.0.0
 ```
 
 Es multi-etapa: la primera compila el motor con `-Wall -Wextra -Werror` y la
-final solo lleva Python, `libgomp1`, el binario y `servidor.py`. Corre con el
+final lleva Python, `prometheus-client`, `libgomp1`, el binario y `servidor.py`. Corre con el
 usuario `10001:10001`, el mismo que fija el Deployment, y escribe sus
 temporales solo en `/tmp`, de modo que funciona con el sistema de archivos
 raíz en solo lectura.
@@ -86,5 +87,6 @@ raíz en solo lectura.
 
 ```console
 $ make -C motor motor
+$ python3 -m pip install -r trabajador/requirements.txt
 $ MOTOR_BIN=motor/motor python3 trabajador/servidor.py
 ```
