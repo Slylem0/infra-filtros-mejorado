@@ -23,4 +23,4 @@ resources:
 images:
   - name: trabajador
     newName: 143251062964.dkr.ecr.us-east-1.amazonaws.com/trabajador
-    newTag: "d091b7970938add1e7ebd140a07e53b3617e7528"
+    newTag: "23db106dcc21016363755a98eeaf8bdc4997aa1e"
