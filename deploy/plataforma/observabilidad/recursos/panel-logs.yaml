@@ -1,0 +1,57 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-filtros-logs
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+data:
+  filtros-logs.json: |
+    {
+      "uid": "filtros-logs",
+      "title": "Logs de filtros",
+      "schemaVersion": 39,
+      "refresh": "30s",
+      "time": {
+        "from": "now-1h",
+        "to": "now"
+      },
+      "panels": [
+        {
+          "id": 1,
+          "title": "Trabajador y despachador",
+          "type": "logs",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 0,
+            "w": 24,
+            "h": 18
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "{namespace=\"filtros\"}",
+              "legendFormat": "{{pod}} / {{container}}",
+              "datasource": {
+                "type": "loki",
+                "uid": "loki"
+              }
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none"
+            },
+            "overrides": []
+          },
+          "options": {
+            "showTime": true,
+            "wrapLogMessage": true
+          }
+        }
+      ]
+    }

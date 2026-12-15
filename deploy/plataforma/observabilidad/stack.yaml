@@ -1,0 +1,50 @@
+prometheus:
+  prometheusSpec:
+    replicas: 2
+    podAntiAffinity: hard
+    retention: 7d
+    retentionSize: 16GB
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: 20Gi
+alertmanager:
+  enabled: true
+  alertmanagerSpec:
+    replicas: 2
+    podAntiAffinity: hard
+nodeExporter:
+  enabled: true
+kubeStateMetrics:
+  enabled: true
+# EKS administra estos componentes fuera de los nodos de trabajo.
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+grafana:
+  enabled: true
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+  service:
+    type: ClusterIP
+  sidecar:
+    dashboards:
+      enabled: true
+      searchNamespace: monitoring
+    datasources:
+      enabled: true
+      uid: prometheus
+  additionalDataSources:
+    - name: Loki
+      uid: loki
+      type: loki
+      access: proxy
+      url: http://loki:3100

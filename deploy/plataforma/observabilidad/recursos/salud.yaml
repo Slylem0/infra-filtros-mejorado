@@ -1,0 +1,44 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: salud-cluster
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: salud.cluster
+      rules:
+        - alert: NodoNoListo
+          expr: kube_node_status_condition{condition="Ready",status="true"} == 0
+          for: 5m
+          labels: {severity: critical}
+          annotations:
+            summary: 'El nodo {{ $labels.node }} lleva 5 minutos sin estar listo'
+        - alert: PodEnCrashLoop
+          expr: max_over_time(kube_pod_container_status_waiting_reason{reason="CrashLoopBackOff"}[5m]) == 1
+          for: 5m
+          labels: {severity: warning}
+          annotations:
+            summary: 'Reinicios repetidos de {{ $labels.container }} en {{ $labels.namespace }}/{{ $labels.pod }}'
+        - alert: PodPendiente
+          expr: kube_pod_status_phase{phase="Pending"} == 1
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: 'El pod {{ $labels.namespace }}/{{ $labels.pod }} lleva 10 minutos pendiente'
+        - alert: DiscoNodoCasiLleno
+          expr: |
+            (1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|ramfs"}
+              / node_filesystem_size_bytes) > 0.85
+            and node_filesystem_readonly == 0
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: 'Uso superior al 85 % en {{ $labels.instance }} ({{ $labels.mountpoint }})'
+        - alert: PvcCasiLleno
+          expr: kubelet_volume_stats_available_bytes / kubelet_volume_stats_capacity_bytes < 0.10
+          for: 10m
+          labels: {severity: critical}
+          annotations:
+            summary: 'Queda menos del 10 % libre en {{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }}'
