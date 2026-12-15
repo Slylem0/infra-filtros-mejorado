@@ -1,0 +1,36 @@
+2026-12-15T20:12:43+00:00 contexto=arn:aws:eks:us-east-1:143251062964:cluster/filtros nodo=ip-192-168-10-171.ec2.internal
+true
+deployment "trabajador" successfully rolled out
+NAME                          READY   STATUS    RESTARTS   AGE   IP               NODE                             NOMINATED NODE   READINESS GATES
+trabajador-7f7f8c6f67-9nrlz   1/1     Running   0          35m   192.168.17.253   ip-192-168-10-171.ec2.internal   <none>           <none>
+trabajador-7f7f8c6f67-bsm95   1/1     Running   0          35m   192.168.62.148   ip-192-168-35-129.ec2.internal   <none>           <none>
+trabajador-7f7f8c6f67-gr44b   1/1     Running   0          35m   192.168.78.28    ip-192-168-94-248.ec2.internal   <none>           <none>
+pod "trabajador-7f7f8c6f67-bsm95" deleted from filtros namespace
+borrado segundos=4 listas=2
+borrado segundos=7 listas=3
+NAME                          READY   STATUS        RESTARTS   AGE   IP               NODE                             NOMINATED NODE   READINESS GATES
+trabajador-7f7f8c6f67-9nrlz   1/1     Running       0          35m   192.168.17.253   ip-192-168-10-171.ec2.internal   <none>           <none>
+trabajador-7f7f8c6f67-bsm95   0/1     Terminating   0          35m   192.168.62.148   ip-192-168-35-129.ec2.internal   <none>           <none>
+trabajador-7f7f8c6f67-gr44b   1/1     Running       0          36m   192.168.78.28    ip-192-168-94-248.ec2.internal   <none>           <none>
+trabajador-7f7f8c6f67-p5zg9   1/1     Running       0          7s    192.168.42.225   ip-192-168-52-57.ec2.internal    <none>           <none>
+true
+drenaje segundos=1 listas=2
+node/ip-192-168-10-171.ec2.internal cordoned
+Warning: ignoring DaemonSet-managed Pods: kube-system/aws-node-9lk8t, kube-system/ebs-csi-node-cm2hs, kube-system/eks-pod-identity-agent-5x86q, kube-system/kube-proxy-njdpf, monitoring/alloy-dmlh7, monitoring/kube-prometheus-stack-prometheus-node-exporter-mhqjs
+evicting pod kube-system/metrics-server-6887bf65b6-gzhdk
+evicting pod filtros/despachador-plrgl
+evicting pod argocd/argocd-applicationset-controller-5c84cb99cc-6bq26
+evicting pod filtros/trabajador-7f7f8c6f67-9nrlz
+pod/despachador-plrgl evicted
+pod/argocd-applicationset-controller-5c84cb99cc-6bq26 evicted
+drenaje segundos=5 listas=2
+pod/metrics-server-6887bf65b6-gzhdk evicted
+drenaje segundos=9 listas=3
+NAME                          READY   STATUS        RESTARTS   AGE   IP               NODE                             NOMINATED NODE   READINESS GATES
+trabajador-7f7f8c6f67-9nrlz   0/1     Terminating   0          35m   192.168.17.253   ip-192-168-10-171.ec2.internal   <none>           <none>
+trabajador-7f7f8c6f67-gr44b   1/1     Running       0          36m   192.168.78.28    ip-192-168-94-248.ec2.internal   <none>           <none>
+trabajador-7f7f8c6f67-nl4js   1/1     Running       0          7s    192.168.0.61     ip-192-168-11-235.ec2.internal   <none>           <none>
+trabajador-7f7f8c6f67-p5zg9   1/1     Running       0          19s   192.168.42.225   ip-192-168-52-57.ec2.internal    <none>           <none>
+pod/trabajador-7f7f8c6f67-9nrlz evicted
+node/ip-192-168-10-171.ec2.internal drained
+node/ip-192-168-10-171.ec2.internal uncordoned

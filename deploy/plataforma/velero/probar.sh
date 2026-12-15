@@ -61,6 +61,12 @@ spec: {includedNamespaces: [$ns], snapshotVolumes: true, ttl: 24h}
 YAML
 esperar backups.velero.io
 k -n velero get backups.velero.io "$ns" -o json | jq -e '.status.volumeSnapshotsCompleted == 1'
+# Velero marca el backup como Completed apenas EC2 acepta el snapshot, pero el
+# snapshot sigue en "pending" unos minutos: restaurar antes falla con
+# IncorrectState. Se espera a que EC2 lo de por terminado.
+echo "Esperando a que el snapshot EBS quede completed"
+aws ec2 wait snapshot-completed --region "${AWS_REGION:-us-east-1}" \
+  --filters "Name=tag:velero.io/backup,Values=$ns"
 k delete namespace "$ns" --timeout=5m
 k -n velero create -f - <<YAML
 apiVersion: velero.io/v1
