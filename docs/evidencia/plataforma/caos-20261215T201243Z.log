@@ -1,4 +1,4 @@
-2026-12-15T20:12:43+00:00 contexto=arn:aws:eks:us-east-1:143251062964:cluster/filtros nodo=ip-192-168-10-171.ec2.internal
+2026-12-15T20:12:43+00:00 contexto=arn:aws:eks:us-east-1:<cuenta>:cluster/filtros nodo=ip-192-168-10-171.ec2.internal
 true
 deployment "trabajador" successfully rolled out
 NAME                          READY   STATUS    RESTARTS   AGE   IP               NODE                             NOMINATED NODE   READINESS GATES
