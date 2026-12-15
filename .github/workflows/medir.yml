@@ -26,22 +26,13 @@ jobs:
         run: |
           aws eks update-kubeconfig --name "$EKS_CLUSTER"
           imagen=$(kubectl kustomize . | awk '$1=="image:" {print $2}')
-          sha=${imagen##*:}
-          registro=${imagen%/trabajador:*}
-          [[ $sha =~ ^[0-9a-f]{40}$ ]]
           k() { kubectl -n filtros "$@"; }
           k wait deploy/trabajador --for="jsonpath={.spec.template.spec.containers[0].image}=$imagen" --timeout=6m
           k rollout status deploy/trabajador --timeout=6m
           estado=$(k get deploy trabajador -o json)
           replicas=$(jq -er --arg i "$imagen" 'select(.spec.template.spec.containers[0].image==$i and .status.availableReplicas>=3) | .status.availableReplicas' <<<"$estado")
-          cd medicion
-          cat >> kustomization.yaml <<YAML
-          images:
-            - {name: despachador, newName: "$registro/despachador", newTag: "$sha"}
-            - {name: lote, newName: "$registro/despachador", newTag: "lote-$sha"}
-          YAML
+          scripts/imagenes.sh medir "$imagen" "$replicas" > "$RUNNER_TEMP/job.yaml"
           k delete job despachador --ignore-not-found --wait=true
-          kubectl kustomize . | kubectl set env --local -f - --containers=despachador \
-            ENTORNO=eks TRABAJADORES="$replicas" -o yaml | k create -f -
+          k create -f "$RUNNER_TEMP/job.yaml"
           k wait --for=condition=complete job/despachador --timeout=31m
           k logs job/despachador -c despachador | tee -a "$GITHUB_STEP_SUMMARY"

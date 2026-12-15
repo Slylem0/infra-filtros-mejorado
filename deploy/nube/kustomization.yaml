@@ -19,10 +19,7 @@ resources:
   - trabajador-service.yaml
   - medicion-rbac.yaml
 
-# Los manifiestos usan nombres neutros; aquí se apuntan al registro real.
-# El CI los sobrescribe con la etiqueta inmutable del commit, p. ej.:
-#   kustomize edit set image trabajador=<REGISTRO>/trabajador:<SHA>
-# Nunca "latest".
+# scripts/imagenes.sh actualiza únicamente la imagen del trabajador.
 images:
   - name: trabajador
     newName: trabajador

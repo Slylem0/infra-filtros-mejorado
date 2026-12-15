@@ -7,7 +7,8 @@ done
 # shellcheck source-path=SCRIPTDIR
 source ../nube/scripts/comun.sh
 repo=$GITHUB_REPOSITORY
-if [[ $(gh api "repos/$repo" --jq .private) == true ]]; then
+privado=$(gh api "repos/$repo" --jq .private)
+if [[ $privado == true ]]; then
   [[ -s ${ARGO_TOKEN_FILE:?Archivo absoluto con token de lectura de GitHub} ]] || exit 2
 fi
 tmp=$(mktemp -d)
