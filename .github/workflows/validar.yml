@@ -73,6 +73,8 @@ jobs:
           export PATH="$RUNNER_TEMP:$PATH" KUBECONFIG="$RUNNER_TEMP/kubeconfig"
           kind create cluster --image kindest/node:v1.32.2 --wait 2m
           trap 'kind delete cluster' EXIT
+          # kind no etiqueta zonas: sin esto el reparto por zona deja el pod en Pending.
+          kubectl label node --all topology.kubernetes.io/zone=kind-a
           docker build -f trabajador/Dockerfile -t "trabajador:$GITHUB_SHA" .
           kind load docker-image "trabajador:$GITHUB_SHA"
           cd deploy/nube
@@ -91,6 +93,10 @@ jobs:
                   value: 100m
           YAML
           kubectl kustomize . | awk '/^---/{omitir=0} /^apiVersion: (monitoring.coreos.com|autoscaling)/{omitir=1} !omitir' | kubectl apply -f -
-          kubectl -n filtros rollout status deploy/trabajador --timeout=3m
+          kubectl -n filtros rollout status deploy/trabajador --timeout=3m || {
+            kubectl -n filtros get pods -o wide
+            kubectl -n filtros describe pods
+            exit 1
+          }
           kubectl -n filtros port-forward svc/trabajador 18000:8000 &
           curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:18000/healthz
