@@ -1,0 +1,20 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: plataforma
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Slylem0/infra-filtros-mejorado
+    targetRevision: main
+    path: deploy/plataforma/argocd/apps
+    helm:
+      parameters:
+        - {name: registro, value: "${REGISTRO}", forceString: true}
+        - {name: sha, value: "${IMAGEN_SHA}", forceString: true}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}

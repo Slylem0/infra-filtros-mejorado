@@ -1,0 +1,36 @@
+image:
+  tag: v1.18.2
+kubectl:
+  image:
+    tag: v1.34.5
+initContainers:
+  - name: aws
+    image: velero/velero-plugin-for-aws:v1.14.0
+    volumeMounts:
+      - name: plugins
+        mountPath: /target
+credentials:
+  useSecret: false
+serviceAccount:
+  server:
+    name: velero
+snapshotsEnabled: true
+configuration:
+  backupStorageLocation:
+    - name: default
+      provider: aws
+      bucket: sustituir-en-instalacion
+      config:
+        region: us-east-1
+  volumeSnapshotLocation:
+    - name: default
+      provider: aws
+      config:
+        region: us-east-1
+schedules:
+  diario:
+    schedule: "0 6 * * *"
+    template:
+      includedNamespaces: [filtros, monitoring]
+      snapshotVolumes: true
+      ttl: 168h

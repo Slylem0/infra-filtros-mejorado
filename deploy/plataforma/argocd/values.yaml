@@ -1,0 +1,14 @@
+global:
+  image:
+    tag: v3.6.6
+dex:
+  enabled: false
+redis:
+  image:
+    tag: 8.6.4-alpine
+server:
+  service:
+    type: ClusterIP
+  replicas: 2
+repoServer:
+  replicas: 2

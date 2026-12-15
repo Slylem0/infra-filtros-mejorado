@@ -1,0 +1,88 @@
+name: Validar plataforma
+on: pull_request
+permissions:
+  contents: read
+
+jobs:
+  manifiestos:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - name: Comprobar scripts y renderizar recursos
+        shell: bash
+        run: |
+          find deploy/plataforma -name '*.sh' -print0 | xargs -0 shellcheck
+          mkdir -p "$RUNNER_TEMP/manifiestos"
+          salida="$RUNNER_TEMP/manifiestos"
+          kubectl kustomize deploy/nube > "$salida/nube.yaml"
+          for modulo in velero argocd observabilidad; do
+            ruta="deploy/plataforma/$modulo"
+            if [[ "$modulo" == observabilidad && ! -d "$ruta" ]]; then
+              echo "::warning::Falta integrar $ruta"
+              continue
+            fi
+            bash "$ruta/instalar.sh" template > "$salida/$modulo.yaml"
+            test -s "$salida/$modulo.yaml"
+          done
+          cp deploy/plataforma/argocd/raiz.yaml "$salida/"
+      - name: Validar con los esquemas de Kubernetes y de los charts
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/manifiestos"
+          python3 -m venv "$RUNNER_TEMP/validador"
+          export PATH="$RUNNER_TEMP/validador/bin:$PATH"
+          python3 -m pip install PyYAML==6.0.2
+          curl -fsSL https://github.com/yannh/kubeconform/releases/download/v0.7.0/kubeconform-linux-amd64.tar.gz | tar xz kubeconform
+          python3 - <<'PY'
+          import glob, json, yaml
+          for path in glob.glob("*.yaml"):
+              for obj in yaml.safe_load_all(open(path)):
+                  if not obj or obj["kind"] != "CustomResourceDefinition":
+                      continue
+                  spec = obj["spec"]
+                  for version in spec["versions"]:
+                      name = spec["names"]["kind"].lower() + "-" + version["name"]
+                      with open(name + ".json", "w") as f:
+                          json.dump(version["schema"]["openAPIV3Schema"], f)
+          PY
+          ./kubeconform -strict -summary -kubernetes-version 1.32.0 -skip CustomResourceDefinition \
+            -schema-location default -schema-location './{{.ResourceKind}}-{{.ResourceAPIVersion}}.json' ./*.yaml
+
+  salud:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - name: Probar el trabajador en kind
+        shell: bash
+        run: |
+          curl -fsSL https://kind.sigs.k8s.io/dl/v0.27.0/kind-linux-amd64 -o "$RUNNER_TEMP/kind"
+          chmod +x "$RUNNER_TEMP/kind"
+          export PATH="$RUNNER_TEMP:$PATH" KUBECONFIG="$RUNNER_TEMP/kubeconfig"
+          kind create cluster --image kindest/node:v1.32.2 --wait 2m
+          trap 'kind delete cluster' EXIT
+          docker build -f trabajador/Dockerfile -t "trabajador:$GITHUB_SHA" .
+          kind load docker-image "trabajador:$GITHUB_SHA"
+          cd deploy/nube
+          cat > kustomization.yaml <<YAML
+          apiVersion: kustomize.config.k8s.io/v1beta1
+          kind: Kustomization
+          namespace: filtros
+          resources: [namespace.yaml, configmap.yaml, trabajador-deployment.yaml, trabajador-service.yaml]
+          images: [{name: trabajador, newTag: "$GITHUB_SHA"}]
+          replicas: [{name: trabajador, count: 1}]
+          patches:
+            - target: {kind: Deployment, name: trabajador}
+              patch: |-
+                - op: replace
+                  path: /spec/template/spec/containers/0/resources/requests/cpu
+                  value: 100m
+          YAML
+          kubectl apply -k .
+          kubectl -n filtros rollout status deploy/trabajador --timeout=3m
+          kubectl -n filtros port-forward svc/trabajador 18000:8000 &
+          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:18000/healthz
