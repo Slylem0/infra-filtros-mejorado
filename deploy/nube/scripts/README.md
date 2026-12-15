@@ -9,8 +9,8 @@ de los repositorios, el rol y el presupuesto si ya existen con esos nombres.
 |---|---|---|
 | `AWS_REGION` | `us-east-1` | ECR y EKS |
 | `EKS_CLUSTER` | `filtros` | Nombre del clúster y etiqueta de los discos |
-| `ROLE_NAME` | `filtros-main` | Rol exclusivo del flujo |
-| `GITHUB_REPOSITORY` | `Slylem0/infra-2026-2-proyecto-filtros` | Repositorio autorizado |
+| `ROLE_NAME` | `filtros-github-mejorado` | Rol exclusivo del flujo |
+| `GITHUB_REPOSITORY` | `Slylem0/infra-filtros-mejorado` | Repositorio autorizado |
 | `BUDGET_NAME` | `filtros-mensual` | Presupuesto de toda la cuenta |
 | `BUDGET_EMAIL`, `BUDGET_USD` | sin definir | Correo y límite mensual en dólares |
 
@@ -19,7 +19,7 @@ de los repositorios, el rol y el presupuesto si ya existen con esos nombres.
    Sin correo omite Budgets. Con correo exige el importe y configura avisos
    de gasto real al superar el 80 % y el 100 %. Si cambia el correo, revise
    las suscripciones en Budgets. Las alertas pueden tardar y no cortan el gasto.
-2. `./oidc.sh` prepara el proveedor de GitHub, el rol y los comandos de
+2. `./oidc.sh` prepara el proveedor de GitHub, el rol y la
    configuración. Se puede ejecutar antes de encender el clúster. Repítalo
    después de cada creación para registrar la entrada de acceso de EKS.
 3. `./cluster.sh up` usa [ClusterConfig](cluster.yaml). Elegimos eksctl
@@ -43,7 +43,7 @@ Norte y la versión de Kubernetes antes de crear el clúster.
 | Concepto | Referencia oficial |
 |---|---|
 | [Plano de control de EKS](https://aws.amazon.com/eks/pricing/) | 0,10 por clúster y hora en soporte estándar |
-| [EC2 Linux bajo demanda en us-east-1](https://aws.amazon.com/ec2/instance-types/t3/) | 0,1504 por t3a.xlarge y hora, tres nodos |
+| [EC2 Linux bajo demanda en us-east-1](https://aws.amazon.com/ec2/instance-types/t3/) | 0,1504 por t3a.xlarge y hora, seis nodos |
 | [EBS gp3](https://aws.amazon.com/ebs/pricing/) | 0,08 por GB-mes en el ejemplo de AWS, prorrateado. Incluya los discos raíz y el PVC |
 
 Cada trabajador pide 2 CPU. Un nodo con 2 vCPU deja menos de 2 asignables.

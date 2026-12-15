@@ -1,7 +1,7 @@
 # Alta disponibilidad del trabajador
 
 El Service interno `trabajador:8000` envía tráfico a las réplicas listas.
-El Deployment arranca con tres. Las sondas de arranque y vida consultan
+El HPA mantiene al menos tres. Las sondas de arranque y vida consultan
 `/healthz`. La de disponibilidad consulta `/readyz`, que arranca el motor
 sin argumentos y comprueba su respuesta de uso. Un fallo devuelve 503
 y permite retirar ese pod del Service sin reiniciar un servidor sano.
@@ -14,7 +14,7 @@ inactividad de socket por operación. Ajustar el plazo si cambia el motor.
 
 ## Capacidad y fallos
 
-- El grupo `calculo` empieza con tres nodos t3a.xlarge en subredes de
+- El grupo `calculo` empieza con seis nodos t3a.xlarge en subredes de
   us-east-1a, 1b y 1c. Confirmar disponibilidad del tipo de instancia y
   distribución real en la cuenta. Un grupo multizona puede quedar
   desequilibrado. El planificador limita a uno el desfase entre zonas
@@ -46,16 +46,8 @@ inactividad de socket por operación. Ajustar el plazo si cambia el motor.
    el despachador de `filtros` y pods `app.kubernetes.io/name=prometheus`
    de `monitoring`. Ajustar el selector si cambia el namespace. Comprobar
    que VPC CNI aplica la política. El puerto comparte todas las rutas HTTP.
-3. Sustituir las etiquetas locales 1.0.0 por las imágenes de ECR del SHA
-   publicado, incluida la del trabajador reconstruido. El workflow ya
-   sustituye las imágenes y añade el inicializador del lote. Los recursos
-   nuevos comparten archivos con Deployment y Service para que la segunda
-   fase siga renderizando solo el Job. Revisar permisos del rol de despliegue.
-4. Retirar del workflow el ajuste manual de réplicas en producción. Una
-   corrida con una réplica entra en conflicto con el mínimo del HPA.
-   En Argo CD ignorar `/spec/replicas` del Deployment con
-   `RespectIgnoreDifferences=true` y evitar dos escritores del despliegue.
-   Separar la ejecución del Job para que su TTL no provoque repeticiones.
+3. Seguir el [arranque integrado](README.md). Argo ignora las réplicas y
+   el Job se renderiza aparte en el flujo manual.
 
 ## Señales
 
@@ -90,10 +82,10 @@ kubectl kustomize deploy/nube > /tmp/filtros.yaml
 kubeconform -strict -summary -ignore-missing-schemas /tmp/filtros.yaml
 ```
 
-Se esperan nueve recursos válidos y dos omitidos con los esquemas estándar.
+Se esperan diez recursos válidos y dos omitidos con los esquemas estándar.
 Con los esquemas de monitoring.coreos.com/v1 de CRDs-catalog guardados como
 `servicemonitor.json` y `prometheusrule.json` en un directorio local,
-validar los once con la siguiente variante.
+validar los doce con la siguiente variante.
 
 ```sh
 kubeconform -strict -summary -schema-location default \

@@ -60,7 +60,7 @@ ajustar la concurrencia y los filtros.
 
 ## Despliegue en la nube
 
-La [guía y los manifiestos de Kubernetes](deploy/nube/) corresponden al
+La [guía de la plataforma](docs/plataforma/README.md) y los [manifiestos](deploy/nube/) corresponden al
 despliegue en AWS con Amazon EKS en la región `us-east-1`.
 
 ## Filtros del motor

@@ -165,12 +165,11 @@ razones:
 | Aspecto | Compose ([`docker-compose.yml`](../deploy/local/docker-compose.yml)) | Kubernetes ([`deploy/nube/`](../deploy/nube/)) |
 |---|---|---|
 | Dirección del trabajador | DNS de Compose: `trabajador:8000` | Service `ClusterIP` `trabajador:8000` |
-| Número de réplicas | `--scale trabajador=N` | `replicas: 3` en el Deployment |
+| Número de réplicas | `--scale trabajador=N` | HPA de 3 a 9 |
 | Volumen del lote | Volumen `lote` | PVC `datos`, 1 GiB |
 | Ejecución del despachador | Servicio `despachador` | Job `despachador` |
 | CPU y memoria del trabajador | `cpus: 2`, `mem_limit: 512m` | Requests y limits: 2 CPU y 512Mi |
 | Hilos de OpenMP | `OMP_NUM_THREADS: 2` | ConfigMap `filtros-config` |
 | Medición | `mediciones/servicio.csv` | `/datos/servicio.csv` y el registro del Job |
 
-En el Job no se definen `ENTORNO` ni `TRABAJADORES`, así que la fila usa los
-valores por defecto del despachador.
+El flujo manual asigna `ENTORNO=eks` y registra en `TRABAJADORES` las réplicas disponibles al inicio.

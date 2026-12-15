@@ -41,36 +41,15 @@ done
 Kubeconform no estaba instalado durante la validación. Para usarlo con los
 recursos de monitoring.coreos.com se necesitan los esquemas de sus CRD.
 
-## Preparación en EKS
-
-1. Reservar al menos dos nodos Linux programables, capacidad adicional al
-   lote y una StorageClass predeterminada con EBS CSI. Prever 50 GiB en PVC.
-2. Crear un bucket privado dedicado a Loki en us-east-1. Usar un nombre
-   sin puntos. Si tiene versionado, definir la expiración de versiones
-   anteriores según la política de conservación.
-3. Instalar el agente EKS Pod Identity. Crear un rol de nombre configurable
-   en infraestructura que confíe en `pods.eks.amazonaws.com` para
-   `sts:AssumeRole` y `sts:TagSession`. Limitar `s3:ListBucket` al bucket
-   y `s3:GetObject`, `s3:PutObject` y `s3:DeleteObject` a sus objetos.
-   Si se usa una clave KMS propia, habilitar también el acceso correspondiente.
-4. Asociar el ARN elegido al clúster, namespace `monitoring` y cuenta
-   `LOKI_SA` (por defecto `loki`) mediante EKS Pod Identity antes del arranque.
-   El ARN se configura en esa asociación externa. Helm solo necesita el nombre
-   de la cuenta. Si cambia la cuenta, actualizar también la asociación.
-5. Restringir el acceso interno a Loki a los clientes autorizados mediante
-   políticas de red del clúster. La API funciona sin autenticación en modo
-   de un solo inquilino. No publicar los servicios.
-
 ## Instalación y acceso
 
-Solo en una sesión autorizada con el contexto de EKS seleccionado, desde
-la raíz, con Helm, kubectl y OpenSSL. Sustituir los valores por los de
-infraestructura. Omitir CHART_DIR para usar los repositorios remotos.
+El [arranque integrado](README.md) prepara bucket, Pod Identity y Secret
+de Grafana. Mantén Loki interno y restringe el acceso en clústeres
+compartidos porque funciona sin autenticación. Para consultar Grafana
+en una sesión con el contexto de EKS seleccionado ejecuta
 
 ```bash
-export LOKI_BUCKET=nombre-del-bucket
-export LOKI_SA=loki
-deploy/plataforma/observabilidad/instalar.sh
+
 kubectl -n monitoring port-forward svc/kube-prometheus-stack-grafana 3000:80
 ```
 
@@ -83,9 +62,7 @@ echo
 ```
 
 El instalador genera la contraseña una vez y conserva el Secret en ejecuciones
-posteriores. Instala primero el operador y sus CRD y luego aplica los recursos
-de `recursos/`. Para GitOps, mantener ese orden y un único responsable por
-release. El Secret y la asociación deben existir antes de sincronizar.
+posteriores. Argo sincroniza `recursos/` tras instalar las CRD.
 
 ## Comprobaciones después del despliegue
 
@@ -100,7 +77,7 @@ release. El Secret y la asociación deben existir antes de sincronizar.
   El ServiceMonitor consulta cada 15 segundos `/metrics` del puerto `http`
   del Service con `app.kubernetes.io/name=trabajador` en `filtros`.
   Evitar duplicar este monitor en la aplicación. El panel espera
-  `trabajador_latencia_segundos_bucket` con etiqueta `le`,
+  `trabajador_latencia_seconds_bucket` con etiqueta `le`,
   `trabajador_imagenes_total`, `trabajador_solicitudes_total`,
   `trabajador_errores_total` y `trabajador_en_vuelo`. Si el endpoint
   falta, el destino aparecerá caído. El panel HPA requiere un autoscaler

@@ -6,8 +6,8 @@ Desde la raíz, con Bash, Helm 3 o 4, kubectl, ShellCheck y actionlint, ejecuta 
 Los renderizados descargan los charts públicos. Ningún comando de este bloque usa el API de un clúster.
 
 ```bash
-shellcheck deploy/plataforma/*/*.sh
-actionlint .github/workflows/{validar,plataforma}.yml
+shellcheck -x deploy/plataforma/*/*.sh
+actionlint .github/workflows/{validar,desplegar,medir}.yml
 kubectl kustomize deploy/nube > /tmp/nube.yaml
 deploy/plataforma/velero/instalar.sh template > /tmp/velero.yaml
 deploy/plataforma/argocd/instalar.sh template > /tmp/argocd.yaml
@@ -25,29 +25,9 @@ son ShellCheck del sistema, actionlint 1.7.9 y kubeconform 0.7.0.
 
 ## Preparación inicial en us-east-1
 
-Los siguientes pasos modifican AWS y Kubernetes. Usa un clúster de pruebas,
-AWS CLI v2, jq, gettext (envsubst) y un contexto verificado. Instala previamente
-el agente de EKS Pod Identity y el controlador EBS CSI con una StorageClass
-gp3 predeterminada. Reserva un bucket exclusivo y un nombre de rol
-`velero-<cluster>`. El script actualiza la configuración de ambos y la
-asociación de la cuenta de servicio si ya existen. Usa un nombre de clúster
-de hasta 57 caracteres.
-
-```bash
-export AWS_REGION=us-east-1 EKS_CLUSTER=nombre-del-cluster
-export VELERO_BUCKET=nombre-global-unico-del-bucket
-deploy/plataforma/velero/preparar.sh
-```
-
-Ejecuta la preparación con permisos administrativos limitados a crear y
-configurar ese bucket, administrar y pasar el rol y gestionar la asociación
-de Pod Identity. La [confianza del rol](https://docs.aws.amazon.com/eks/latest/userguide/pod-id-role.html)
-restringe clúster, namespace y cuenta de servicio `velero/velero`.
-El rol tiene acceso a objetos de ese bucket y a las operaciones de EBS en
-us-east-1. Solo permite borrar snapshots con la etiqueta `velero.io/backup`.
-En cuentas compartidas, esa etiqueta también puede existir en respaldos de
-otros clústeres. Usa una cuenta aislada para la demo. Las claves KMS propias
-requieren permisos adicionales.
+[Levantar](README.md) utiliza Pod Identity y S3. El rol de Velero
+puede crear volúmenes e instantáneas en la región y eliminar snapshots
+con la etiqueta `velero.io/backup`. Usa una cuenta de laboratorio aislada.
 
 Velero 12.2.6 instala el servidor v1.18.2 y el
 [plugin AWS v1.14.0](https://github.com/vmware-tanzu/velero-plugin-for-aws/tree/v1.14.0).
@@ -60,44 +40,11 @@ consistencia transaccional. Programa pausas de escritura si son necesarias.
 
 ## Despliegue y propiedad de recursos
 
-1. Integra `deploy/plataforma/observabilidad/instalar.sh`. Sin argumentos
-   debe instalar los charts fijados en `monitoring`. Con `template` debe
-   emitir exclusivamente YAML de Helm con sus CRD, sin acceder al clúster.
-   CI avisa mientras falte la carpeta. La instalación exige además
-   `observabilidad/kustomization.yaml` con los recursos complementarios que
-   gestionará Argo. Excluye valores Helm y objetos ya gestionados por Helm.
-2. Configura las variables de GitHub `AWS_REGION`, `EKS_CLUSTER` y
-   `VELERO_BUCKET`, y el secreto `AWS_ROLE_ARN`. Actualiza la confianza
-   OIDC al repositorio `Slylem0/infra-filtros-mejorado` y rama `main`.
-   El rol requiere leer ECR, describir EKS y permisos Kubernetes para
-   gestionar releases, namespaces, RBAC y CRD. El rol limitado a filtros
-   del flujo base puede ser insuficiente. Protege main y revisa los cambios
-   a las Applications porque el proyecto default tiene permisos amplios.
-3. Espera la publicación de `trabajador:<SHA>` en ECR para el commit de main.
-   Ejecuta **Instalar plataforma** en Actions. Comparte grupo de concurrencia
-   con desplegar. Instala observabilidad, Velero y Argo CD (chart 10.20.12,
-   imagen v3.6.6). Si el repositorio es privado, registra sus credenciales de
-   lectura en Argo mediante un Secret externo.
-4. Comprueba la sincronización y el almacenamiento después del flujo.
-   El éxito del instalador indica que se aplicó la raíz. La reconciliación
-   de las hijas es asíncrona.
-
-```bash
-kubectl -n argocd get applications.argoproj.io
-kubectl -n velero get backupstoragelocations.velero.io,schedules.velero.io,backups.velero.io
-kubectl -n filtros get deployments,pvc
-```
-
-La raíz `plataforma` lee el chart local de aplicaciones desde main.
-Las hijas siguen `deploy/nube` y `deploy/plataforma/observabilidad` con
-prune y selfHeal. Se excluye el Job despachador porque su TTL provocaría
-nuevas ejecuciones. Argo conserva el SHA de la última instalación manual.
-**Antes de activar GitOps permanente**, adapta `desplegar.yml` para publicar
-imágenes, promover el SHA de la raíz y ejecutar el Job después del rollout,
-sin volver a aplicar el Deployment. De lo contrario, Argo puede revertir
-la imagen y las réplicas de ese flujo. Revisa en especial las eliminaciones
-de namespace y PVC en Git. Pausa la sincronización de la raíz y las hijas
-antes de restaurar recursos gestionados o desmontar el clúster.
+El [flujo integrado](README.md) instala Argo CD 10.20.12 con imagen
+v3.6.6. La raíz plataforma administra filtros y monitoring con prune y
+selfHeal. Antes de restaurar recursos gestionados pausa la sincronización
+automática de la raíz y luego de las hijas. Reconcilia el contenido de Git
+antes de reactivarlas. El ensayo usa un namespace independiente.
 
 ## Ensayos en un entorno desechable
 
