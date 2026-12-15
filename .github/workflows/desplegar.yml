@@ -4,17 +4,8 @@ name: desplegar
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      replicas:
-        description: "Réplicas del trabajador (vacío = las del manifiesto)"
-        required: false
-        default: ""
-        type: string
-
 permissions: {}
 
-# Un solo despliegue a la vez y sin cancelar el que está en curso: cortar un
-# rollout a la mitad deja el Deployment con réplicas de dos versiones.
 concurrency:
   group: desplegar
   cancel-in-progress: false
@@ -43,29 +34,12 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
       id-token: write
     env:
       AWS_REGION: ${{ vars.AWS_REGION }}
-      EKS_CLUSTER: ${{ vars.EKS_CLUSTER }}
-      REPLICAS: ${{ inputs.replicas || '3' }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-        with:
-          persist-credentials: false
-
-      - name: Comprobar la configuración
-        env:
-          AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
-        run: |
-          for clave in AWS_REGION EKS_CLUSTER AWS_ROLE_ARN; do
-            if [[ -z "${!clave}" ]]; then
-              echo "::error::Falta $clave. Consulte deploy/nube/scripts/oidc.sh"
-              exit 1
-            fi
-          done
-          [[ "$REPLICAS" =~ ^[123]$ ]] || { echo "::error::Se admiten de 1 a 3 réplicas"; exit 1; }
-
       - name: Obtener credenciales temporales
         uses: aws-actions/configure-aws-credentials@00943011d9042930efac3dcd3a170e4273319bc8 # v5.1.0
         with:
@@ -94,41 +68,14 @@ jobs:
           publicar despachador "lote-$GITHUB_SHA" deploy/local/Dockerfile.lote
           echo "REGISTRO=$registro" >> "$GITHUB_ENV"
 
-      - name: Consultar el clúster
-        id: cluster
-        run: |
-          if error=$(aws eks describe-cluster --name "$EKS_CLUSTER" 2>&1); then
-            aws eks update-kubeconfig --name "$EKS_CLUSTER"
-            echo "activo=true" >> "$GITHUB_OUTPUT"
-          elif [[ $error == *"(ResourceNotFoundException)"* ]]; then
-            echo "::notice::Imágenes publicadas. Se omite el despliegue porque no existe $EKS_CLUSTER en $AWS_REGION."
-          else
-            echo "$error" >&2
-            exit 1
-          fi
-
-      - name: Desplegar y lanzar el lote después del rollout
-        if: steps.cluster.outputs.activo == 'true'
-        working-directory: deploy/nube
+      - name: Promover en main sin sobrescribir avances concurrentes
         shell: bash
         run: |
-          # El operador ya creó el namespace. El rol solo edita dentro de filtros.
-          kustomize edit remove resource namespace.yaml
-          kustomize edit set image "trabajador=$REGISTRO/trabajador:$GITHUB_SHA" \
-            "despachador=$REGISTRO/despachador:$GITHUB_SHA"
-          mkdir -p "$RUNNER_TEMP/job"
-          cp -r . "$RUNNER_TEMP/job/"
-          kustomize edit set replicas "trabajador=$REPLICAS"
-          # Renderizar el Job por separado para no medir durante el cambio de réplicas.
-          kustomize edit remove resource despachador-job.yaml
-          kubectl -n filtros delete job despachador --ignore-not-found --wait=true
-          kubectl apply -k .
-          kubectl -n filtros rollout status deployment/trabajador --timeout=300s
-          cd "$RUNNER_TEMP/job"
-          kustomize edit remove resource configmap.yaml datos-pvc.yaml trabajador-deployment.yaml trabajador-service.yaml
-          kustomize edit add patch --path scripts/lote.yaml
-          kustomize edit set image "lote=$REGISTRO/despachador:lote-$GITHUB_SHA"
-          kubectl kustomize . | kubectl set env --local -f - --containers=despachador \
-            ENTORNO=eks TRABAJADORES="$REPLICAS" -o yaml | kubectl apply -f -
-          kubectl -n filtros wait --for=condition=complete job/despachador --timeout=30m
-          kubectl -n filtros logs job/despachador -c despachador | tee -a "$GITHUB_STEP_SUMMARY"
+          cd deploy/nube
+          sed -i -E "s|^    newName: .*|    newName: $REGISTRO/trabajador|; s|^    newTag: .*|    newTag: \"$GITHUB_SHA\"|" kustomization.yaml
+          kubectl kustomize . | grep -F "image: $REGISTRO/trabajador:$GITHUB_SHA"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add kustomization.yaml
+          git commit -m "Promueve imágenes de $GITHUB_SHA [skip ci]"
+          git push origin HEAD:main

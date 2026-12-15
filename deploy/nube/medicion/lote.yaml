@@ -9,7 +9,7 @@ spec:
     spec:
       initContainers:
         - name: lote
-          image: lote:dev
+          image: lote:1.0.0
           command: ["sh", "-ec"]
           args:
             - |

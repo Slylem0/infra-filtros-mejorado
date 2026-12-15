@@ -1,0 +1,43 @@
+name: Medir lote
+on: workflow_dispatch
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: desplegar
+  cancel-in-progress: false
+jobs:
+  medir:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@00943011d9042930efac3dcd3a170e4273319bc8
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Esperar la versión promovida y medir
+        working-directory: deploy/nube
+        env:
+          EKS_CLUSTER: ${{ vars.EKS_CLUSTER }}
+        shell: bash
+        run: |
+          aws eks update-kubeconfig --name "$EKS_CLUSTER"
+          imagen=$(kubectl kustomize . | awk '$1=="image:" {print $2}')
+          sha=${imagen##*:}
+          registro=${imagen%/trabajador:*}
+          [[ $sha =~ ^[0-9a-f]{40}$ ]]
+          k() { kubectl -n filtros "$@"; }
+          k wait deploy/trabajador --for="jsonpath={.spec.template.spec.containers[0].image}=$imagen" --timeout=6m
+          k rollout status deploy/trabajador --timeout=6m
+          estado=$(k get deploy trabajador -o json)
+          replicas=$(jq -er --arg i "$imagen" 'select(.spec.template.spec.containers[0].image==$i and .status.availableReplicas>=3) | .status.availableReplicas' <<<"$estado")
+          cd medicion
+          kustomize edit set image "despachador=$registro/despachador:$sha" "lote=$registro/despachador:lote-$sha"
+          k delete job despachador --ignore-not-found --wait=true
+          kubectl kustomize . | kubectl set env --local -f - --containers=despachador \
+            ENTORNO=eks TRABAJADORES="$replicas" -o yaml | k create -f -
+          k wait --for=condition=complete job/despachador --timeout=31m
+          k logs job/despachador -c despachador | tee -a "$GITHUB_STEP_SUMMARY"

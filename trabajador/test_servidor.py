@@ -27,10 +27,14 @@ class PruebasHTTP(unittest.TestCase):
     def pedir(self, ruta, cuerpo=None, estado=200):
         cliente = HTTPConnection(*self.http.server_address, timeout=4)
         try:
-            cliente.request("GET" if cuerpo is None else "POST", ruta, cuerpo)
+            cliente.request("GET" if cuerpo is None else "POST", ruta, cuerpo, headers={"Connection": "close"})
             r = cliente.getresponse()
             self.assertEqual(r.status, estado)
-            return r.read(), r.getheader("X-Request-ID")
+            # El servidor registra métricas en finally después de enviar el cuerpo.
+            datos = r.read()
+            if cliente.sock is not None:
+                self.assertEqual(cliente.sock.recv(1), b"")
+            return datos, r.getheader("X-Request-ID")
         finally:
             cliente.close()
 

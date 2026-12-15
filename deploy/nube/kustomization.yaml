@@ -17,7 +17,7 @@ resources:
   - datos-pvc.yaml
   - trabajador-deployment.yaml
   - trabajador-service.yaml
-  - despachador-job.yaml
+  - medicion-rbac.yaml
 
 # Los manifiestos usan nombres neutros; aquí se apuntan al registro real.
 # El CI los sobrescribe con la etiqueta inmutable del commit, p. ej.:
@@ -26,7 +26,4 @@ resources:
 images:
   - name: trabajador
     newName: trabajador
-    newTag: "1.0.0"
-  - name: despachador
-    newName: despachador
     newTag: "1.0.0"

@@ -13,16 +13,14 @@ jobs:
       - name: Comprobar scripts y renderizar recursos
         shell: bash
         run: |
-          find deploy/plataforma -name '*.sh' -print0 | xargs -0 shellcheck
+          find deploy/plataforma deploy/nube/scripts -name '*.sh' -print0 | xargs -0 shellcheck -x
           mkdir -p "$RUNNER_TEMP/manifiestos"
           salida="$RUNNER_TEMP/manifiestos"
           kubectl kustomize deploy/nube > "$salida/nube.yaml"
+          kubectl kustomize deploy/nube/medicion > "$salida/job.yaml"
+          cp deploy/plataforma/observabilidad/recursos/*.yaml "$salida/"
           for modulo in velero argocd observabilidad; do
             ruta="deploy/plataforma/$modulo"
-            if [[ "$modulo" == observabilidad && ! -d "$ruta" ]]; then
-              echo "::warning::Falta integrar $ruta"
-              continue
-            fi
             bash "$ruta/instalar.sh" template > "$salida/$modulo.yaml"
             test -s "$salida/$modulo.yaml"
           done
@@ -82,7 +80,7 @@ jobs:
                   path: /spec/template/spec/containers/0/resources/requests/cpu
                   value: 100m
           YAML
-          kubectl apply -k .
+          kubectl kustomize . | awk '/^---/{omitir=0} /^apiVersion: (monitoring.coreos.com|autoscaling)/{omitir=1} !omitir' | kubectl apply -f -
           kubectl -n filtros rollout status deploy/trabajador --timeout=3m
           kubectl -n filtros port-forward svc/trabajador 18000:8000 &
           curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:18000/healthz

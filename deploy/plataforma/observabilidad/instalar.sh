@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
+[[ ${1:-} != template ]] || LOKI_BUCKET=prueba-local
 : "${LOKI_BUCKET:?Indica el bucket S3 dedicado a Loki}"
 : "${LOKI_SA:=loki}"
 [[ $LOKI_BUCKET =~ ^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$ && $LOKI_SA =~ ^[a-z][a-z0-9-]{0,62}$ ]] || {
@@ -9,7 +10,7 @@ cd "$(dirname "$0")"
 }
 
 case ${1:-} in
-  --render) modo=local ;;
+  --render|template) modo=local ;;
   '') modo=instalar ;;
   *) echo "Uso: $0 [--render]" >&2; exit 2 ;;
 esac
@@ -23,7 +24,7 @@ chart() {
   fi
   local args=("$release" "${origen[@]}" --version "$version" -n monitoring -f "$archivo" "$@")
   if [[ $modo == local ]]; then
-    helm template "${args[@]}"
+    helm template "${args[@]}" --include-crds
   else
     helm upgrade --install "${args[@]}" --wait --timeout 15m
   fi
@@ -45,5 +46,6 @@ chart loki loki 7.7.0 grafana loki.yaml \
   --set-string "loki.storage.bucketNames.chunks=$LOKI_BUCKET,loki.storage.bucketNames.ruler=$LOKI_BUCKET,loki.storage.bucketNames.admin=$LOKI_BUCKET"
 chart alloy alloy 1.17.0 grafana alloy.yaml
 if [[ $modo == instalar ]]; then
-  kubectl apply -n monitoring -f recursos/
+  kubectl wait --for=condition=Established --timeout=3m \
+    crd/servicemonitors.monitoring.coreos.com crd/prometheusrules.monitoring.coreos.com
 fi
